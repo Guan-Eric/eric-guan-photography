@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
@@ -32,7 +33,9 @@ describe("gallery payment invoices", () => {
         businessEmail: "ericguan.photo@gmail.com",
         businessPhone: "(514) 839-2120",
         businessAddressLines: [],
-        taxNumbers: [],
+        gstNumber: null,
+        qstNumber: null,
+        pricesTaxInclusive: true,
       },
     });
   });
@@ -90,6 +93,29 @@ describe("gallery payment invoices", () => {
     expect(pdf.subarray(0, 5).toString("utf8")).toBe("%PDF-");
     const loaded = await PDFDocument.load(pdf);
     expect(loaded.getPageCount()).toBe(1);
+    const raw = pdf.toString("latin1");
+    const decoded: string[] = [];
+    const streamRe = /stream\r?\n([\s\S]*?)endstream/g;
+    let match: RegExpExecArray | null;
+    while ((match = streamRe.exec(raw)) !== null) {
+      let stream = match[1];
+      try {
+        stream = inflateSync(Buffer.from(match[1], "latin1")).toString("latin1");
+      } catch {
+        // already plain
+      }
+      const hexRe = /<([0-9A-Fa-f]+)>/g;
+      let hexMatch: RegExpExecArray | null;
+      while ((hexMatch = hexRe.exec(stream)) !== null) {
+        decoded.push(Buffer.from(hexMatch[1], "hex").toString("utf8"));
+      }
+    }
+    const pdfText = decoded.join("\n");
+    expect(pdfText).toContain("Total");
+    expect(pdfText).not.toContain("taxes included");
+    expect(pdfText).not.toContain("GST (5%)");
+    expect(pdfText).not.toContain("QST (9.975%)");
+    expect(settings.registered).toBe(false);
 
     const outDir = path.join(process.cwd(), "tmp");
     fs.mkdirSync(outDir, { recursive: true });

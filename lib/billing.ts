@@ -431,6 +431,7 @@ export async function createSubscriptionCheckout(options: {
       customer: customer.customerId,
       success_url: options.successUrl,
       cancel_url: options.cancelUrl,
+      automatic_tax: { enabled: false },
       line_items: lineItems,
       metadata: {
         kind: "subscription",
@@ -530,6 +531,7 @@ export async function createLifetimeCheckout(options: {
       customer: customer.customerId,
       success_url: options.successUrl,
       cancel_url: options.cancelUrl,
+      automatic_tax: { enabled: false },
       line_items: [{ price: priceId, quantity: 1 }],
       metadata: {
         kind: "lifetime",

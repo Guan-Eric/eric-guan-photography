@@ -220,6 +220,7 @@ export async function createListingDomainCheckout(options: {
     success_url: options.successUrl,
     cancel_url: options.cancelUrl,
     customer_email: options.buyerEmail ?? options.listingPage.agentEmail,
+    automatic_tax: { enabled: false },
     line_items: [
       {
         quantity: 1,

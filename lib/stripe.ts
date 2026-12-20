@@ -65,6 +65,8 @@ export async function createGalleryCheckoutSession(options: {
       mode: "payment",
       success_url: options.successUrl,
       cancel_url: options.cancelUrl,
+      // Small-supplier default: charge the listed price exactly — no Stripe Tax.
+      automatic_tax: { enabled: false },
       line_items: [
         {
           quantity: 1,

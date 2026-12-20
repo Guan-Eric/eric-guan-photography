@@ -10,7 +10,9 @@ type InvoiceSettings = {
   businessEmail: string;
   businessPhone: string;
   businessAddressLines: string[];
-  taxNumbers: string[];
+  gstNumber: string;
+  qstNumber: string;
+  pricesTaxInclusive: boolean;
 };
 
 type ConnectState = {
@@ -140,7 +142,9 @@ export function StudioSettingsPanel() {
     businessEmail: "",
     businessPhone: "",
     businessAddressLines: [],
-    taxNumbers: [],
+    gstNumber: "",
+    qstNumber: "",
+    pricesTaxInclusive: true,
   });
 
   async function load() {
@@ -163,7 +167,9 @@ export function StudioSettingsPanel() {
             businessEmail: connectJson.invoice.businessEmail ?? "",
             businessPhone: connectJson.invoice.businessPhone ?? "",
             businessAddressLines: connectJson.invoice.businessAddressLines ?? [],
-            taxNumbers: connectJson.invoice.taxNumbers ?? [],
+            gstNumber: connectJson.invoice.gstNumber ?? "",
+            qstNumber: connectJson.invoice.qstNumber ?? "",
+            pricesTaxInclusive: connectJson.invoice.pricesTaxInclusive !== false,
           });
         }
       } else if (connectJson?.error) {
@@ -201,7 +207,9 @@ export function StudioSettingsPanel() {
           businessEmail: invoiceDraft.businessEmail,
           businessPhone: invoiceDraft.businessPhone,
           businessAddressLines: invoiceDraft.businessAddressLines.join("\n"),
-          taxNumbers: invoiceDraft.taxNumbers.join("\n"),
+          gstNumber: invoiceDraft.gstNumber,
+          qstNumber: invoiceDraft.qstNumber,
+          pricesTaxInclusive: invoiceDraft.pricesTaxInclusive,
         }),
       });
       const json = await response.json().catch(() => null);
@@ -745,7 +753,8 @@ export function StudioSettingsPanel() {
         <h2>Client invoices</h2>
         <p className="field-hint">
           Auto-generated PDFs attach to the agent and photographer emails after a
-          gallery payment. Leave tax numbers blank to show “Total, taxes included”.
+          gallery payment. Leave GST and QST numbers blank while you are a small
+          supplier — invoices show no tax rows and label the total “Total”.
         </p>
         <label className="field">
           <span>Invoice prefix</span>
@@ -806,18 +815,39 @@ export function StudioSettingsPanel() {
           />
         </label>
         <label className="field">
-          <span>Tax numbers (optional, one per line)</span>
-          <textarea
-            rows={2}
-            value={invoiceDraft.taxNumbers.join("\n")}
+          <span>GST/HST number</span>
+          <input
+            value={invoiceDraft.gstNumber}
             onChange={(event) =>
-              setInvoiceDraft((prev) => ({
-                ...prev,
-                taxNumbers: event.target.value.split("\n"),
-              }))
+              setInvoiceDraft((prev) => ({ ...prev, gstNumber: event.target.value }))
             }
-            placeholder="GST/HST · QST"
+            placeholder="Optional — fill after CRA registration"
           />
+        </label>
+        <label className="field">
+          <span>QST number</span>
+          <input
+            value={invoiceDraft.qstNumber}
+            onChange={(event) =>
+              setInvoiceDraft((prev) => ({ ...prev, qstNumber: event.target.value }))
+            }
+            placeholder="Optional — fill after Revenu Québec registration"
+          />
+        </label>
+        <label className="field field-check">
+          <span>
+            <input
+              type="checkbox"
+              checked={invoiceDraft.pricesTaxInclusive}
+              onChange={(event) =>
+                setInvoiceDraft((prev) => ({
+                  ...prev,
+                  pricesTaxInclusive: event.target.checked,
+                }))
+              }
+            />
+            Listed prices already include GST/QST (when registered)
+          </span>
         </label>
         <button
           type="button"

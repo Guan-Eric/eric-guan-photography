@@ -26,6 +26,11 @@ export type InvoiceLineItem = {
   amountCents: number;
 };
 
+export type InvoiceTaxRow = {
+  description: string;
+  amountCents: number;
+};
+
 export type InvoicePdfData = {
   number: string;
   invoiceDate: string;
@@ -40,10 +45,32 @@ export type InvoicePdfData = {
   billTo: string[];
   property: string[];
   items: InvoiceLineItem[];
+  /** GST/QST breakdown rows when tax-registered; empty while unregistered. */
+  taxRows?: InvoiceTaxRow[];
+  /** Registration lines like "GST: 123" when registered. */
+  taxRegistrationLines?: string[];
   totalLabel: string;
+  /** Grand total drawn on the PDF (items, or items + tax when exclusive). */
+  totalCents: number;
   currency: string;
   paymentLines: string[];
   closingLine: string;
+};
+
+export const GST_RATE = 0.05;
+export const QST_RATE = 0.09975;
+export const QC_COMBINED_TAX_RATE = 1 + GST_RATE + QST_RATE;
+
+export type InvoiceTaxBreakdown = {
+  registered: boolean;
+  pricesTaxInclusive: boolean;
+  preTaxCents: number;
+  gstCents: number;
+  qstCents: number;
+  totalCents: number;
+  taxRows: InvoiceTaxRow[];
+  taxRegistrationLines: string[];
+  totalLabel: string;
 };
 
 function nowIso() {
@@ -117,13 +144,81 @@ export function invoicePrefixForTenant(tenant: Tenant) {
 
 export function resolveInvoiceSettings(tenant: Tenant) {
   const invoice = tenant.invoice ?? {};
+  const gstNumber = invoice.gstNumber?.trim() || null;
+  const qstNumber = invoice.qstNumber?.trim() || null;
   return {
     prefix: invoicePrefixForTenant(tenant),
     businessName: invoice.businessName?.trim() || tenant.studioName,
     businessAddressLines: invoice.businessAddressLines ?? [],
     businessPhone: invoice.businessPhone ?? tenant.phone,
     businessEmail: invoice.businessEmail?.trim() || tenant.email,
-    taxNumbers: invoice.taxNumbers ?? [],
+    gstNumber,
+    qstNumber,
+    pricesTaxInclusive: invoice.pricesTaxInclusive !== false,
+    registered: Boolean(gstNumber && qstNumber),
+  };
+}
+
+/**
+ * Quebec GST 5% + QST 9.975% on the price excluding GST.
+ * Unregistered studios get no tax rows and a plain "Total" label.
+ */
+export function computeInvoiceTax(options: {
+  itemsTotalCents: number;
+  gstNumber?: string | null;
+  qstNumber?: string | null;
+  pricesTaxInclusive?: boolean;
+}): InvoiceTaxBreakdown {
+  const gstNumber = options.gstNumber?.trim() || null;
+  const qstNumber = options.qstNumber?.trim() || null;
+  const registered = Boolean(gstNumber && qstNumber);
+  const pricesTaxInclusive = options.pricesTaxInclusive !== false;
+  const itemsTotalCents = Math.max(0, Math.round(options.itemsTotalCents));
+
+  if (!registered) {
+    return {
+      registered: false,
+      pricesTaxInclusive,
+      preTaxCents: itemsTotalCents,
+      gstCents: 0,
+      qstCents: 0,
+      totalCents: itemsTotalCents,
+      taxRows: [],
+      taxRegistrationLines: [],
+      totalLabel: "Total",
+    };
+  }
+
+  let preTaxCents: number;
+  let gstCents: number;
+  let qstCents: number;
+  let totalCents: number;
+
+  if (pricesTaxInclusive) {
+    preTaxCents = Math.round(itemsTotalCents / QC_COMBINED_TAX_RATE);
+    gstCents = Math.round(preTaxCents * GST_RATE);
+    qstCents = itemsTotalCents - preTaxCents - gstCents;
+    totalCents = itemsTotalCents;
+  } else {
+    preTaxCents = itemsTotalCents;
+    gstCents = Math.round(preTaxCents * GST_RATE);
+    qstCents = Math.round(preTaxCents * QST_RATE);
+    totalCents = preTaxCents + gstCents + qstCents;
+  }
+
+  return {
+    registered: true,
+    pricesTaxInclusive,
+    preTaxCents,
+    gstCents,
+    qstCents,
+    totalCents,
+    taxRows: [
+      { description: "GST (5%)", amountCents: gstCents },
+      { description: "QST (9.975%)", amountCents: qstCents },
+    ],
+    taxRegistrationLines: [`GST: ${gstNumber}`, `QST: ${qstNumber}`],
+    totalLabel: pricesTaxInclusive ? "Total (GST/QST included)" : "Total",
   };
 }
 
@@ -494,6 +589,9 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
     : data.businessEmail;
   drawLine(contact, { size: 10 });
   drawLine(data.siteUrl, { size: 10 });
+  for (const line of data.taxRegistrationLines ?? []) {
+    if (line.trim()) drawLine(line.trim(), { size: 10 });
+  }
   gap(10);
 
   // Title
@@ -627,7 +725,14 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
     });
   }
 
-  const totalCents = data.items.reduce((sum, item) => sum + item.amountCents, 0);
+  for (const taxRow of data.taxRows ?? []) {
+    drawTableRow(taxRow.description, money(taxRow.amountCents), {});
+  }
+
+  const totalCents =
+    typeof data.totalCents === "number"
+      ? data.totalCents
+      : data.items.reduce((sum, item) => sum + item.amountCents, 0);
   const totalSize = 12;
   const totalHeight = lineHeightFor(totalSize);
   y -= totalHeight;
@@ -716,6 +821,13 @@ export async function buildInvoicePdfData(options: {
     order: options.order,
     amountCents: options.payment.amountCents,
   });
+  const itemsTotalCents = items.reduce((sum, item) => sum + item.amountCents, 0);
+  const tax = computeInvoiceTax({
+    itemsTotalCents,
+    gstNumber: settings.gstNumber,
+    qstNumber: settings.qstNumber,
+    pricesTaxInclusive: settings.pricesTaxInclusive,
+  });
 
   const brand = options.cardBrand?.trim() || null;
   const amountLabel = moneyPlain(options.payment.amountCents);
@@ -742,8 +854,10 @@ export async function buildInvoicePdfData(options: {
     billTo,
     property,
     items,
-    totalLabel:
-      settings.taxNumbers.length > 0 ? "Total" : "Total, taxes included",
+    taxRows: tax.taxRows,
+    taxRegistrationLines: tax.taxRegistrationLines,
+    totalLabel: tax.totalLabel,
+    totalCents: tax.totalCents,
     currency: options.payment.currency || options.order.currency || "CAD",
     paymentLines,
     closingLine:
@@ -822,7 +936,9 @@ export async function createInvoiceForOrder(options: {
           businessEmail: settings.businessEmail,
           businessPhone: settings.businessPhone,
           businessAddressLines: settings.businessAddressLines,
-          taxNumbers: settings.taxNumbers,
+          gstNumber: settings.gstNumber,
+          qstNumber: settings.qstNumber,
+          pricesTaxInclusive: settings.pricesTaxInclusive,
         },
       },
       order,

@@ -24,7 +24,9 @@ export const ericGuan: Tenant = {
     businessAddressLines: [],
     businessPhone: "(514) 839-2120",
     businessEmail: "ericguan.photo@gmail.com",
-    taxNumbers: [],
+    gstNumber: null,
+    qstNumber: null,
+    pricesTaxInclusive: true,
   },
 
   theme: {

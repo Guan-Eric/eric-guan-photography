@@ -221,7 +221,18 @@ export type Tenant = {
     businessAddressLines?: string[];
     businessPhone?: string | null;
     businessEmail?: string;
-    /** When empty, total reads "Total, taxes included" with no tax rows. */
-    taxNumbers?: string[];
+    /**
+     * GST/HST registration number. Together with qstNumber, marks the studio
+     * as tax-registered. When either is blank (default), invoices show no tax
+     * rows and label the total "Total".
+     */
+    gstNumber?: string | null;
+    /** QST registration number (Revenu Québec). */
+    qstNumber?: string | null;
+    /**
+     * When true (default) and registered, line amounts already include GST/QST
+     * and the total label reads "Total (GST/QST included)".
+     */
+    pricesTaxInclusive?: boolean;
   };
 };

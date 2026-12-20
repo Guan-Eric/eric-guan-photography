@@ -184,7 +184,9 @@ export async function GET(request: Request) {
       businessEmail: config?.invoice?.businessEmail ?? config?.email ?? "",
       businessPhone: config?.invoice?.businessPhone ?? config?.phone ?? "",
       businessAddressLines: config?.invoice?.businessAddressLines ?? [],
-      taxNumbers: config?.invoice?.taxNumbers ?? [],
+      gstNumber: config?.invoice?.gstNumber ?? "",
+      qstNumber: config?.invoice?.qstNumber ?? "",
+      pricesTaxInclusive: config?.invoice?.pricesTaxInclusive !== false,
     },
     canCustomDomain:
       latest && customDomainsEnabled() ? entitlements(latest.plan).customDomain : false,

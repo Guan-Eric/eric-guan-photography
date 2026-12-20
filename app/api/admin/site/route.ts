@@ -284,14 +284,11 @@ export async function PATCH(request: Request) {
           .filter(Boolean)
           .slice(0, 6)
       : [];
-    const taxRaw = asString(body?.taxNumbers, "").trim();
-    const taxNumbers = taxRaw
-      ? taxRaw
-          .split("\n")
-          .map((line: string) => line.trim())
-          .filter(Boolean)
-          .slice(0, 4)
-      : [];
+    const gstNumber =
+      asString(body?.gstNumber, current.invoice?.gstNumber ?? "").trim() || null;
+    const qstNumber =
+      asString(body?.qstNumber, current.invoice?.qstNumber ?? "").trim() || null;
+    const pricesTaxInclusive = body?.pricesTaxInclusive === false ? false : true;
 
     await updateTenantConfig(session.activeTenantId, {
       invoice: {
@@ -300,7 +297,9 @@ export async function PATCH(request: Request) {
         businessEmail,
         businessPhone: businessPhoneRaw || null,
         businessAddressLines,
-        taxNumbers,
+        gstNumber,
+        qstNumber,
+        pricesTaxInclusive,
       },
     });
     return NextResponse.json({ ok: true });
